@@ -320,6 +320,19 @@ io.on("connection", (socket) => {
     socket.to(roomId).emit("typing", !!isTyping);
   });
 
+  // ── NEW: WebRTC Signaling & Video Chat Events ──────────────────────────────
+  const videoEvents = [
+    "video-request", "video-accept", "video-decline",
+    "video-offer", "video-answer", "video-ice-candidate",
+    "video-end", "video-emoji"
+  ];
+  videoEvents.forEach(evt => {
+    socket.on(evt, (data) => {
+      const roomId = userRoom[socket.id];
+      if (roomId) socket.to(roomId).emit(evt, data);
+    });
+  });
+
   // ── Draw stroke relay — lightweight, just relay path data to room partners ──
   socket.on("drawStroke", (data) => {
     const roomId = userRoom[socket.id];

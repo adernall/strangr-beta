@@ -1266,3 +1266,142 @@ body {
   color: var(--purple);
   background: rgba(108,79,247,.08);
 }
+
+/* ══════════════════════════════════════════════════════
+   VIDEO CHAT UI
+══════════════════════════════════════════════════════ */
+/* Make Chat Main a grid when video is active */
+.chat-main.video-active {
+  display: grid;
+  grid-template-columns: 1fr 340px; /* Video left, chat right */
+  gap: 16px;
+  height: 100%;
+}
+@media (max-width: 768px) {
+  .chat-main.video-active {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    overflow-y: auto;
+  }
+}
+
+.video-layout {
+  display: none;
+  grid-template-columns: 2fr 80px; /* Video streams vs Emoji panel */
+  gap: 12px;
+  height: 100%;
+  animation: fadeIn 0.3s ease-out;
+}
+.video-layout:not(.hidden) {
+  display: grid;
+}
+@media (max-width: 768px) {
+  .video-layout:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    height: 60vh;
+  }
+}
+
+.video-stranger-wrap {
+  background: #6c4ff7; /* Purple */
+  border-radius: var(--r-xl);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center; justify-content: center;
+  min-height: 200px;
+}
+.video-stranger-wrap video {
+  width: 100%; height: 100%;
+  object-fit: cover;
+}
+.video-label {
+  position: absolute; top: 12px; left: 16px;
+  background: rgba(0,0,0,0.5); color: #fff;
+  padding: 4px 10px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.05em;
+  z-index: 10;
+}
+
+.video-mid-wrap {
+  display: flex; flex-direction: column; gap: 12px;
+}
+
+.video-you-wrap {
+  flex: 1;
+  background: #6c4ff7; /* Purple */
+  border-radius: var(--r-xl);
+  position: relative; overflow: hidden;
+  min-height: 150px;
+}
+.video-you-wrap video {
+  width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); /* Mirror local */
+}
+
+/* Dashboard left stack: Stranger > You > Controls */
+.video-layout > .video-stranger-wrap { grid-column: 1; grid-row: 1; }
+.video-layout > .video-mid-wrap { grid-column: 1; grid-row: 2; }
+.video-layout > .video-emoji-panel { grid-column: 2; grid-row: 1 / span 2; }
+
+/* In mobile, emojis go to bottom */
+@media (max-width: 768px) {
+  .video-layout > .video-emoji-panel {
+    display: none; /* In mobile, we could turn it into a bottom sheet. For now, hide or redesign */
+  }
+}
+
+.video-controls {
+  display: flex; gap: 10px;
+  background: #ff4757; /* Red block */
+  padding: 16px; border-radius: var(--r-xl);
+  justify-content: center;
+  min-height: 80px;
+}
+.btn-vc {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: none; background: rgba(255,255,255,0.2); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; transition: transform 0.15s, background 0.15s;
+}
+.btn-vc:hover { transform: scale(1.05); background: rgba(255,255,255,0.3); }
+.btn-vc.off { background: rgba(0,0,0,0.4); opacity: 0.7; }
+.btn-vc-end {
+  background: #00c4e8; color: #000; font-weight: 700;
+  border-radius: 999px; padding: 0 20px; font-size: 14px;
+}
+.btn-vc-end:hover { background: #00e0ff; }
+
+.video-emoji-panel {
+  background: #2ed573; /* Green block */
+  border-radius: var(--r-xl);
+  padding: 16px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.ve-title { color: #fff; font-weight: 700; font-size: 12px; letter-spacing: 0.05em; }
+.ve-emoji-list {
+  display: flex; flex-direction: column; gap: 12px;
+  overflow-y: auto;
+}
+.btn-ve-emoji {
+  background: rgba(255,255,255,0.2); border: none; font-size: 24px;
+  width: 44px; height: 44px; border-radius: 50%;
+  transition: transform 0.15s;
+}
+.btn-ve-emoji:hover { transform: scale(1.15); background: rgba(255,255,255,0.4); }
+
+.video-overlay-emojis {
+  position: absolute; inset: 0; pointer-events: none; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+}
+.float-emoji {
+  position: absolute;
+  font-size: 64px;
+  animation: floatUp 4s ease-out forwards;
+}
+@keyframes floatUp {
+  0% { transform: scale(0.5) translateY(20px); opacity: 0; }
+  20% { transform: scale(1.2) translateY(0); opacity: 1; }
+  80% { transform: scale(1) translateY(-30px); opacity: 1; }
+  100% { transform: scale(0.8) translateY(-60px); opacity: 0; }
+}

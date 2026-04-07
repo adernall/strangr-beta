@@ -1164,3 +1164,250 @@ showHome();
   document.getElementById("skipBtn")?.addEventListener("click", resetBar, true);
 
 })(); // end QuestionBar IIFE
+
+
+// ══════════════════════════════════════════════════════════════════════════════
+// VIDEO CHAT / WebRTC SYSTEM
+// ══════════════════════════════════════════════════════════════════════════════
+(() => {
+  const btnStartVideo = document.getElementById("btnStartVideo");
+  const videoLayout = document.getElementById("videoLayout");
+  const chatMain = document.querySelector(".chat-main");
+  const localVideo = document.getElementById("localVideo");
+  const remoteVideo = document.getElementById("remoteVideo");
+  const btnVideoCam = document.getElementById("btnVideoCam");
+  const btnVideoMic = document.getElementById("btnVideoMic");
+  const btnVideoEnd = document.getElementById("btnVideoEnd");
+  const emojiBtns = document.querySelectorAll(".btn-ve-emoji");
+  const remoteEmojiOverlay = document.getElementById("remoteEmojiOverlay");
+
+  let localStream = null;
+  let peerConnection = null;
+  let isVideoCallActive = false;
+  let isCaller = false; // true if this user clicked "Start Video"
+
+  const servers = {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" }
+    ]
+  };
+
+  // Ensure button logic depends on connected state
+  const observer = new MutationObserver(() => {
+    if (document.getElementById("messageInput").disabled) {
+      btnStartVideo?.classList.add("hidden");
+    } else {
+      btnStartVideo?.classList.remove("hidden");
+    }
+  });
+  observer.observe(document.getElementById("messageInput"), { attributes: true, attributeFilter: ["disabled"] });
+
+  // 1. Send Request
+  btnStartVideo?.addEventListener("click", () => {
+    if (!connected || isVideoCallActive) return;
+    socket.emit("video-request");
+    appendMessage("system", "You requested a video call. Waiting for response...");
+    isCaller = true;
+  });
+
+  // 2. Receive Request
+  socket.on("video-request", () => {
+    if (isVideoCallActive) return;
+    const msgEl = document.createElement("div");
+    msgEl.className = "msg system";
+    msgEl.innerHTML = `
+      <div class="bubble">
+        Stranger wants to start a video call.
+        <div style="margin-top: 8px; display: flex; gap: 8px; justify-content: center;">
+          <button id="btnAcceptVideo" style="background:#10b981; color:#fff; padding:6px 14px; border-radius:18px; font-weight:bold;">Accept</button>
+          <button id="btnDeclineVideo" style="background:#ef4444; color:#fff; padding:6px 14px; border-radius:18px; font-weight:bold;">Decline</button>
+        </div>
+      </div>
+    `;
+    const messagesEl = document.getElementById("messages");
+    messagesEl.appendChild(msgEl);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+
+    document.getElementById("btnAcceptVideo").addEventListener("click", () => {
+      msgEl.remove();
+      socket.emit("video-accept");
+      isCaller = false;
+      startVideoCall();
+    });
+    document.getElementById("btnDeclineVideo").addEventListener("click", () => {
+      msgEl.remove();
+      socket.emit("video-decline");
+      appendMessage("system", "You declined the video call.");
+    });
+  });
+
+  // 3. Receive Decline
+  socket.on("video-decline", () => {
+    appendMessage("system", "Stranger declined the video call.");
+    isCaller = false;
+  });
+
+  // 4. Receive Accept
+  socket.on("video-accept", () => {
+    if (!isCaller) return;
+    appendMessage("system", "Stranger accepted the video call. Connecting...");
+    startVideoCall();
+  });
+
+  async function startVideoCall() {
+    isVideoCallActive = true;
+    chatMain.classList.add("video-active");
+    videoLayout.classList.remove("hidden");
+    
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      localVideo.srcObject = localStream;
+      setupPeerConnection();
+    } catch (e) {
+      appendMessage("system", "Failed to access camera/microphone.");
+      endCall();
+    }
+  }
+
+  function setupPeerConnection() {
+    peerConnection = new RTCPeerConnection(servers);
+
+    // Add local tracks
+    localStream.getTracks().forEach(track => {
+      peerConnection.addTrack(track, localStream);
+    });
+
+    // Handle remote tracks
+    peerConnection.ontrack = (event) => {
+      remoteVideo.srcObject = event.streams[0];
+    };
+
+    // Handle ICE candidates
+    peerConnection.onicecandidate = (event) => {
+      if (event.candidate) {
+        socket.emit("video-ice-candidate", event.candidate);
+      }
+    };
+
+    if (isCaller) {
+      peerConnection.createOffer()
+        .then(offer => peerConnection.setLocalDescription(offer))
+        .then(() => socket.emit("video-offer", peerConnection.localDescription))
+        .catch(e => console.error("Error creating offer:", e));
+    }
+  }
+
+  // 5. Connect logic (Offer, Answer, ICE)
+  socket.on("video-offer", async (offer) => {
+    if (!peerConnection) return; // Should be initialized in startVideoCall
+    await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+    const answer = await peerConnection.createAnswer();
+    await peerConnection.setLocalDescription(answer);
+    socket.emit("video-answer", answer);
+  });
+
+  socket.on("video-answer", async (answer) => {
+    if (!peerConnection) return;
+    await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+  });
+
+  socket.on("video-ice-candidate", async (candidate) => {
+    if (!peerConnection) return;
+    try {
+      await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch (e) {
+      console.error("Error adding ice candidate:", e);
+    }
+  });
+
+  // 6. Controls
+  btnVideoCam?.addEventListener("click", () => {
+    if (!localStream) return;
+    const track = localStream.getVideoTracks()[0];
+    if (track) {
+      track.enabled = !track.enabled;
+      btnVideoCam.classList.toggle("off", !track.enabled);
+    }
+  });
+
+  btnVideoMic?.addEventListener("click", () => {
+    if (!localStream) return;
+    const track = localStream.getAudioTracks()[0];
+    if (track) {
+      track.enabled = !track.enabled;
+      btnVideoMic.classList.toggle("off", !track.enabled);
+    }
+  });
+
+  btnVideoEnd?.addEventListener("click", () => {
+    socket.emit("video-end");
+    endCall();
+  });
+
+  socket.on("video-end", () => {
+    if (isVideoCallActive) {
+      appendMessage("system", "Stranger ended the video call.");
+      endCall();
+    }
+  });
+
+  function endCall() {
+    isVideoCallActive = false;
+    isCaller = false;
+    chatMain.classList.remove("video-active");
+    videoLayout.classList.add("hidden");
+    
+    if (localStream) {
+      localStream.getTracks().forEach(t => t.stop());
+      localStream = null;
+      localVideo.srcObject = null;
+    }
+    if (peerConnection) {
+      peerConnection.close();
+      peerConnection = null;
+      remoteVideo.srcObject = null;
+    }
+    btnVideoCam.classList.remove("off");
+    btnVideoMic.classList.remove("off");
+  }
+
+  // Hook into existing cleanup
+  socket.on("partnerLeft", endCall);
+  socket.on("disconnect", endCall);
+  document.getElementById("btnBack")?.addEventListener("click", endCall);
+  document.getElementById("skipBtn")?.addEventListener("click", endCall);
+
+  // 7. Emojis
+  emojiBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (!isVideoCallActive) return;
+      const emoji = btn.textContent;
+      socket.emit("video-emoji", emoji);
+      spawnEmoji(emoji, "local"); // Spawn on our side too for visual feedback
+    });
+  });
+
+  socket.on("video-emoji", (emoji) => {
+    if (isVideoCallActive) {
+      spawnEmoji(emoji, "remote");
+    }
+  });
+
+  function spawnEmoji(emoji, source) {
+    // Emojis will spawn on the remote video overlay. 
+    // If it's local, we could spawn it on our video, but typically it floats in the middle.
+    const el = document.createElement("div");
+    el.className = "float-emoji";
+    el.textContent = emoji;
+    
+    // Slight randomization of start position
+    const offset = Math.random() * 40 - 20; 
+    el.style.left = `calc(50% + ${offset}px)`;
+    
+    remoteEmojiOverlay.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 4000); // 4 seconds
+  }
+
+})();
